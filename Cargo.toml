@@ -1,0 +1,20 @@
+[package]
+name = "smart-road"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+macroquad = "0.4"
+
+[dev-dependencies]
+
+[[bin]]
+name = "smart-road"
+path = "src/main.rs"
+
+[[bin]]
+name = "gen_assets"
+path = "src/bin/gen_assets.rs"
+
+[profile.dev]
+opt-level = 1
