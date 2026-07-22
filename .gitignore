@@ -1,1 +1,6 @@
+# Rust build output
 /target
+
+# Audit-prep material — kept local, never pushed
+/slides/
+AUDIT_FIX_PROMPTS.md
