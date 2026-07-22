@@ -4,6 +4,13 @@ A simulation of a smart cross intersection for autonomous vehicles — no
 traffic lights, no collisions. Written in Rust with
 [macroquad](https://github.com/not-fl3/macroquad) for rendering.
 
+## Documentation
+
+- [`docs/requirements.md`](docs/requirements.md) — the project requirements and
+  where each one is implemented.
+- [`docs/audit-checklist.md`](docs/audit-checklist.md) — every audit question
+  with a test method and result.
+
 ## Run
 
 ```console
