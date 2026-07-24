@@ -1,5 +1,6 @@
-//! Generates every image asset of the game into ./assets (own-assets bonus).
-//! Writes PNGs with a tiny dependency-free encoder (zlib "stored" blocks).
+// generates every image the game uses, straight into ./assets (own-assets
+// bonus). writes real PNGs with a tiny homemade encoder - no image crate,
+// just plain zlib "stored" (uncompressed) blocks, which the spec allows
 
 use std::fs;
 use std::io::Write;
@@ -22,7 +23,7 @@ fn main() {
 fn road() {
     let mut img = Canvas::new(W, W);
 
-    // Grass with a light checker so the ground is not flat.
+    // grass, with a light checker pattern so it's not just a flat green block
     for y in 0..W {
         for x in 0..W {
             let shade = if (x / 25 + y / 25) % 2 == 0 { 0 } else { 4 };
@@ -30,7 +31,8 @@ fn road() {
         }
     }
 
-    // Asphalt cross.
+    // the asphalt cross - drawing each pixel twice (x,y) and (y,x) mirrors
+    // the vertical road into the horizontal one for free
     for y in 0..W {
         for x in BOX_MIN..BOX_MAX {
             img.put(x, y, asphalt(x, y));
@@ -38,7 +40,7 @@ fn road() {
         }
     }
 
-    // Road borders (full length, but not through the intersection).
+    // road borders, full length but skipped through the junction itself
     for t in 0..W {
         let outside = t < BOX_MIN || t >= BOX_MAX;
         if outside {
@@ -49,10 +51,10 @@ fn road() {
         }
     }
 
-    // Dashed white separators between lanes, double yellow in the middle.
+    // dashed lane separators + the double yellow center line
     for t in (0..W).step_by(24) {
         if t + 14 >= BOX_MIN && t < BOX_MAX + 14 {
-            continue; // keep the intersection box clean
+            continue; // keep the box itself clean, no dashes crossing it
         }
         for lane in [420, 460, 540, 580] {
             img.rect(lane - 1, t, 2, 14, [220, 220, 220, 255]);
@@ -68,7 +70,7 @@ fn road() {
         }
     }
 
-    // Stop lines on the incoming half of each approach.
+    // stop lines, one per approach, sitting just outside the box
     img.rect(502, BOX_MAX + 3, 116, 5, [235, 235, 235, 255]); // south
     img.rect(382, BOX_MIN - 8, 116, 5, [235, 235, 235, 255]); // north
     img.rect(BOX_MAX + 3, 382, 5, 116, [235, 235, 235, 255]); // east
@@ -78,7 +80,7 @@ fn road() {
 }
 
 fn asphalt(x: usize, y: usize) -> [u8; 4] {
-    // Cheap deterministic noise for texture.
+    // cheap deterministic noise so the asphalt isn't one flat gray
     let n = (x.wrapping_mul(31).wrapping_add(y.wrapping_mul(17))) % 7;
     let base = 50 + n as u8;
     [base, base, base + 3, 255]
@@ -99,16 +101,17 @@ fn cars() {
     }
 }
 
-/// A 40x20 top-down car facing +x.
+// 40x20 top-down car, facing +x - has to face right since heading 0
+// means "pointing right" over in path.rs
 fn car(path: &str, body: [u8; 4]) {
     let mut img = Canvas::new(40, 20);
 
-    // Wheels first so the body overlaps them slightly.
+    // wheels go down first so the body slightly overlaps them
     for (wx, wy) in [(5, 0), (27, 0), (5, 17), (27, 17)] {
         img.rect(wx, wy, 8, 3, [25, 25, 25, 255]);
     }
 
-    // Body with rounded corners (skip the 2x2 corner pixels).
+    // the body, faking rounded corners by just skipping the 2x2 corner pixels
     for y in 2..18 {
         for x in 1..39 {
             let corner = (x <= 2 || x >= 37) && (y <= 3 || y >= 16);
@@ -118,14 +121,14 @@ fn car(path: &str, body: [u8; 4]) {
         }
     }
 
-    // Roof, windshield (front, right side) and rear window.
+    // roof + windshield up front + rear window
     let dark = |c: u8| c.saturating_sub(60);
     let roof = [dark(body[0]), dark(body[1]), dark(body[2]), 255];
     img.rect(12, 4, 14, 12, roof);
     img.rect(26, 4, 4, 12, [120, 160, 190, 255]); // windshield
     img.rect(9, 5, 3, 10, [100, 130, 160, 255]); // rear window
 
-    // Headlights.
+    // headlights
     img.rect(37, 4, 2, 3, [250, 240, 180, 255]);
     img.rect(37, 13, 2, 3, [250, 240, 180, 255]);
 
@@ -133,6 +136,8 @@ fn car(path: &str, body: [u8; 4]) {
 }
 
 // -------------------------------------------------------- tiny png writer
+// no image crate for this - just enough of the PNG spec to write valid
+// files by hand
 
 struct Canvas {
     width: usize,
@@ -165,7 +170,7 @@ impl Canvas {
     }
 
     fn save(&self, path: &str) {
-        // Raw scanlines, each prefixed with filter byte 0.
+        // raw scanlines, each one prefixed with a filter byte of 0 (none)
         let mut raw = Vec::with_capacity(self.height * (1 + self.width * 4));
         for y in 0..self.height {
             raw.push(0);
@@ -200,7 +205,8 @@ fn chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
 }
 
-/// zlib stream that stores the data uncompressed (BTYPE=00 blocks).
+// zlib stream that just stores the bytes uncompressed (BTYPE=00 blocks) -
+// writing a real deflate/huffman encoder felt like overkill for this
 fn zlib_stored(data: &[u8]) -> Vec<u8> {
     let mut out = vec![0x78, 0x01];
     let mut chunks = data.chunks(65535).peekable();
@@ -237,5 +243,6 @@ fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-// Silence the unused warning: CENTER documents the geometry.
+// keeps the compiler quiet about CENTER being unused - it's here to
+// document the geometry even though nothing reads it right now
 const _: f64 = CENTER;

@@ -1,11 +1,13 @@
-//! The smart intersection algorithm: a reservation manager.
-//!
-//! Vehicles approaching the box request a reservation. Requests are served
-//! first-come-first-served: a request is granted only when its path
-//! conflicts neither with a vehicle already inside (or holding a grant),
-//! nor with an *older* pending request. The age rule stops a busy straight
-//! flow from starving a waiting left turn, and parallel non-conflicting
-//! flows are granted simultaneously, which keeps congestion low.
+// the smart intersection itself - basically a reservation manager.
+//
+// cars approaching the box ask for a slot. requests get served oldest
+// first: a request only goes through if it doesn't clash with a car
+// that's already inside (or already holding a grant), and doesn't clash
+// with an OLDER request that's still waiting. that second part is what
+// stops a steady stream of straight traffic from starving out a left
+// turn forever - once refused, a request "claims" its lane and blocks
+// anyone younger. lanes that don't conflict get granted together, which
+// is basically the whole reason this beats a plain traffic light.
 
 use std::collections::HashSet;
 
@@ -22,8 +24,8 @@ impl Manager {
     }
 
     pub fn update(&mut self, vehicles: &mut [Vehicle], paths: &[Path], now: f64) {
-        // Paths currently locked by vehicles inside the box or holding
-        // a grant on their way in.
+        // lanes currently spoken for - either a car is physically inside
+        // the box on them, or it's holding a grant on the way in
         let mut locked: Vec<usize> = Vec::new();
         for vehicle in vehicles.iter() {
             if vehicle.granted && vehicle.s < paths[vehicle.path].exit_s {
@@ -31,7 +33,7 @@ impl Manager {
             }
         }
 
-        // Collect pending requests, oldest first (FCFS).
+        // gather everyone asking right now, oldest request first (FCFS)
         let mut pending: Vec<usize> = Vec::new(); // indices into `vehicles`
         for (index, vehicle) in vehicles.iter_mut().enumerate() {
             if vehicle.wants_reservation(&paths[vehicle.path]) {
@@ -49,15 +51,16 @@ impl Manager {
                 .then(vehicles[a].id.cmp(&vehicles[b].id))
         });
 
-        // Paths claimed by older requests that could not be granted yet.
+        // lanes an older request already tried for and got refused -
+        // this is the anti-starvation bit
         let mut claimed: HashSet<usize> = HashSet::new();
 
         for index in pending {
             let path = vehicles[index].path;
 
             let conflicts_locked = locked.iter().any(|&other| self.conflict(path, other));
-            // An older waiting vehicle keeps priority: we may not cut in
-            // front of it, and vehicles queue within their own lane.
+            // an older waiting car keeps its priority - nobody younger is
+            // allowed to sneak through ahead of it, same lane included
             let conflicts_claimed = claimed
                 .iter()
                 .any(|&other| other == path || self.conflict(path, other));
@@ -73,8 +76,9 @@ impl Manager {
 
     fn conflict(&self, a: usize, b: usize) -> bool {
         if a == b {
-            // Same lane: vehicles follow each other, handled by the
-            // safety-distance logic, so a convoy may share the box.
+            // cars in the same lane just follow each other - the safety
+            // distance logic in vehicle.rs already handles that, so a
+            // whole convoy can be in the box together, no problem
             return false;
         }
         self.conflicts[a][b]
@@ -107,7 +111,7 @@ mod tests {
         let south = find(&paths, Direction::South, Route::Straight);
         let east = find(&paths, Direction::East, Route::Straight);
 
-        // Both ask at the same time, just before the box.
+        // both ask in the same instant, right before the box
         let mut vehicles = vec![
             vehicle_at(1, south, -50.0, &paths),
             vehicle_at(2, east, -50.0, &paths),
@@ -143,7 +147,7 @@ mod tests {
         let south_left = find(&paths, Direction::South, Route::Left);
         let north = find(&paths, Direction::North, Route::Straight);
 
-        // A northbound straight is inside the box, a left turn waits.
+        // a northbound straight is already in the box, left turn is waiting
         let mut inside = vehicle_at(1, north, 10.0, &paths);
         inside.granted = true;
         let waiting_left = vehicle_at(2, south_left, -30.0, &paths);
@@ -151,14 +155,14 @@ mod tests {
         manager.update(&mut vehicles, &paths, 1.0);
         assert!(!vehicles[1].granted, "left turn must wait for the box");
 
-        // A younger conflicting straight now also asks: it must NOT pass
-        // the left turn that asked earlier.
+        // a younger conflicting straight shows up too - it must NOT cut
+        // ahead of the left turn that's been waiting longer
         let newcomer = vehicle_at(3, north, -80.0, &paths);
         vehicles.push(newcomer);
         manager.update(&mut vehicles, &paths, 2.0);
         assert!(!vehicles[2].granted, "newcomer may not starve the left turn");
 
-        // Once the box empties the waiting left turn goes first.
+        // box finally clears - the waiting left turn should go first
         vehicles[0].s = paths[north].exit_s + 60.0;
         manager.update(&mut vehicles, &paths, 3.0);
         assert!(vehicles[1].granted);

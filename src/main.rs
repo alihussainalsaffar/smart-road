@@ -54,8 +54,9 @@ impl Game {
         }
     }
 
-    /// Spawn a vehicle with a random route from the given approach, unless
-    /// the lane start is still occupied (prevents stacking when spamming).
+    // spawns a car with a random route from the given approach. bails out
+    // if the lane's still occupied near the start, so spamming a key
+    // doesn't stack cars on top of each other
     fn spawn(&mut self, direction: Direction, now: f64) {
         let route = ROUTES[rand::gen_range(0, ROUTES.len())];
         let path = self
@@ -108,10 +109,11 @@ impl Game {
     }
 
     fn update(&mut self, dt: f32, now: f64) {
-        // The smart intersection decides who may enter the box.
+        // decide who gets into the box before anyone actually moves this
+        // frame, otherwise cars would be acting on stale info
         self.manager.update(&mut self.vehicles, &self.paths, now);
 
-        // Distance to the vehicle ahead in the same lane, for every vehicle.
+        // for every car, find the nearest one ahead of it in the same lane
         let gaps: Vec<(f32, f32)> = self
             .vehicles
             .iter()
@@ -137,7 +139,7 @@ impl Game {
             self.stats.record_velocity(vehicle.v);
         }
 
-        // Close calls: two vehicle centers closer than the safe threshold.
+        // now that everyone's moved, check every pair for a close call
         for i in 0..self.vehicles.len() {
             for j in (i + 1)..self.vehicles.len() {
                 let (a, b) = (&self.vehicles[i], &self.vehicles[j]);
@@ -149,7 +151,7 @@ impl Game {
             }
         }
 
-        // Remove vehicles that left the canvas and record their timing.
+        // drop cars that drove off the canvas, logging their crossing time
         let paths = &self.paths;
         let stats = &mut self.stats;
         self.vehicles.retain(|vehicle| {
@@ -181,7 +183,7 @@ impl Game {
             );
         }
 
-        // HUD
+        // heads-up strip along the top - the "extra stats" bonus
         let hud = format!(
             "vehicles: {}   passed: {}   close calls: {}   auto [R]: {}",
             self.vehicles.len(),
@@ -243,8 +245,9 @@ fn draw_statistics(stats: &Stats) {
 mod tests {
     use super::*;
 
-    /// Fifty simulated seconds of dense random traffic: no two vehicles may
-    /// ever get close enough to touch, and traffic must keep flowing.
+    // 50 simulated seconds of dense random traffic. nobody should ever
+    // get close enough to touch, and cars should keep actually flowing
+    // through (not just piling up safely forever)
     #[test]
     fn no_collisions_under_heavy_random_traffic() {
         rand::srand(42);
@@ -300,6 +303,9 @@ async fn main() {
                     screen = Screen::Statistics;
                 } else {
                     game.handle_input(now);
+                    // clamp the frame time - if the window stalls for a
+                    // second (dragging it around, alt-tab, whatever) we
+                    // don't want cars teleporting a huge distance in one step
                     game.update(get_frame_time().min(0.05), now);
                 }
                 game.draw(&textures);

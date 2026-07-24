@@ -1,4 +1,4 @@
-//! A single autonomous vehicle following one of the 12 paths.
+// one autonomous vehicle, locked onto one of the 12 paths for its whole life
 
 use crate::config::*;
 use crate::path::{Path, Route};
@@ -6,18 +6,18 @@ use crate::path::{Path, Route};
 pub struct Vehicle {
     pub id: u32,
     pub path: usize,
-    /// Distance travelled along the path.
+    // how far along the path we've travelled
     pub s: f32,
-    /// Current velocity in px/s.
+    // current speed, px/s
     pub v: f32,
-    /// Index of the sprite color.
+    // which sprite color to draw
     pub color: usize,
-    /// Whether the intersection granted this vehicle a reservation.
+    // has the intersection manager given us the go-ahead?
     pub granted: bool,
-    /// When the vehicle first asked for a reservation (for FCFS ordering).
+    // when we first asked for a reservation - used for FCFS ordering
     pub requested_at: Option<f64>,
-    /// Spawn timestamp: the smart algorithm sees the car immediately, so
-    /// this is where its crossing time starts counting.
+    // spawn time. the algorithm "sees" the car the moment it exists, so
+    // this doubles as when the crossing-time clock starts
     pub spawned_at: f64,
 }
 
@@ -35,17 +35,18 @@ impl Vehicle {
         }
     }
 
-    /// Pick the velocity the vehicle aims for this frame, then integrate
-    /// with finite acceleration/braking (bonus: no instant speed jumps).
-    ///
-    /// `gap_ahead`: distance to the rear bumper of the vehicle in front on
-    /// the same path (f32::INFINITY when the lane ahead is free) and that
-    /// vehicle's velocity.
+    // figures out the speed we're aiming for this frame, then eases
+    // toward it with real acceleration/braking instead of just snapping
+    // there (that's the acceleration bonus).
+    //
+    // gap_ahead is (distance to the bumper of the car in front on this
+    // same path, that car's speed) - distance is infinity if the lane
+    // ahead is clear
     pub fn step(&mut self, path: &Path, gap_ahead: (f32, f32), dt: f32) {
         let mut target = self.target_velocity(path);
 
-        // Keep the safety distance to the car ahead: cap the velocity so we
-        // can always brake down to its speed within the available gap.
+        // don't rear-end the car in front: cap our speed so we can always
+        // brake down to match it within whatever gap is left
         let (gap, ahead_v) = gap_ahead;
         if gap.is_finite() {
             let usable = (gap - SAFE_GAP).max(0.0);
@@ -53,7 +54,7 @@ impl Vehicle {
             target = target.min(follow_cap);
         }
 
-        // Without a reservation the vehicle must be able to stop at the line.
+        // no reservation yet? then we need to be able to stop dead at the line
         if !self.granted {
             let stop_at = path.entry_s - STOP_MARGIN;
             if self.s < stop_at {
@@ -61,7 +62,7 @@ impl Vehicle {
                 let stop_cap = (2.0 * BRAKE * distance).sqrt();
                 target = target.min(stop_cap);
             } else {
-                target = 0.0; // at the line, hold still
+                target = 0.0; // sitting right at the line, hold still
             }
         }
 
@@ -74,21 +75,23 @@ impl Vehicle {
     }
 
     fn target_velocity(&self, path: &Path) -> f32 {
-        // Inside the box: turns are taken at turn speed, straights fast.
+        // inside the box: straights keep cruising fast, turns slow down
         if self.s >= path.entry_s && self.s <= path.exit_s {
             return match path.route {
                 Route::Straight => V_FAST,
                 _ => V_TURN,
             };
         }
-        // Slowing down on approach so the reservation check has time.
+        // easing off early on approach gives the reservation logic time to
+        // actually react before we're at the line
         if self.s < path.entry_s && path.entry_s - self.s < APPROACH_DIST {
             return V_MED;
         }
         V_FAST
     }
 
-    /// The vehicle is close enough for the algorithm to need a decision.
+    // true once we're close enough that the manager actually has to make
+    // a call on us
     pub fn wants_reservation(&self, path: &Path) -> bool {
         !self.granted && self.s >= path.entry_s - REQUEST_DIST && self.s < path.exit_s
     }

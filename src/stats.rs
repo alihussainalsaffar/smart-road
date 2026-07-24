@@ -1,18 +1,20 @@
-//! Simulation statistics, shown in their own window state on Esc.
+// simulation stats, shown as their own screen when you hit Esc
 
 use std::collections::HashSet;
 
 pub struct Stats {
-    /// Vehicles that fully crossed and left the canvas.
+    // how many cars made it all the way through and off the canvas
     pub passed: u32,
-    /// Fastest speed any vehicle ever reached (px/s).
+    // fastest speed any car ever hit, px/s
     pub max_velocity: f32,
-    /// Slowest speed any vehicle was reduced to (px/s).
+    // slowest speed any car was ever slowed to, px/s (will be 0 if
+    // anyone had to stop at the line - that's expected, not a bug)
     pub min_velocity: f32,
-    /// Longest / shortest time (s) from detection to leaving the canvas.
+    // longest / shortest time from being detected to leaving the canvas
     pub max_time: f64,
     pub min_time: f64,
-    /// Pairs of vehicles that violated the safe distance.
+    // pairs of cars that broke the safe distance at some point. a set so
+    // one incident that spans several frames still only counts once
     close_pairs: HashSet<(u32, u32)>,
 }
 
@@ -40,6 +42,7 @@ impl Stats {
     }
 
     pub fn record_close_call(&mut self, a: u32, b: u32) {
+        // smaller id first so (a, b) and (b, a) land on the same entry
         self.close_pairs.insert((a.min(b), a.max(b)));
     }
 
@@ -48,6 +51,9 @@ impl Stats {
     }
 
     pub fn lines(&self) -> Vec<String> {
+        // if nothing ever ran, min_velocity/min_time are still at their
+        // infinity starting value - swap those for 0 so the screen
+        // doesn't print "inf" at someone
         let (min_v, min_t, max_t) = if self.passed == 0 && self.min_velocity.is_infinite() {
             (0.0, 0.0, 0.0)
         } else {

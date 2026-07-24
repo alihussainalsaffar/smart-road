@@ -1,6 +1,7 @@
-//! The 12 lanes of the intersection (4 approach directions x 3 routes),
-//! stored as densely sampled polylines. Positions and headings are looked
-//! up by travelled distance, which makes the turning animation smooth.
+// the 12 lanes of the intersection (4 approaches x 3 routes each), stored
+// as densely sampled polylines. positions/headings come from a lookup by
+// travelled distance - that's the trick that makes the turning animation
+// work without any extra code
 
 use crate::config::*;
 use macroquad::math::Vec2;
@@ -31,19 +32,21 @@ pub struct Path {
     pub direction: Direction,
     pub route: Route,
     points: Vec<Vec2>,
-    /// Cumulative distance up to each point.
+    // running total of distance up to each point, same length as points
     cumulative: Vec<f32>,
     pub total: f32,
-    /// Travelled distance at which the path enters / leaves the box.
+    // travelled distance where this lane enters/leaves the box
     pub entry_s: f32,
     pub exit_s: f32,
 }
 
 impl Path {
-    /// Position and heading (radians) after travelling `s` pixels.
+    // where is the car, and which way is it facing, after walking `s`
+    // pixels along this lane
     pub fn at(&self, s: f32) -> (Vec2, f32) {
         let s = s.clamp(0.0, self.total);
-        // Binary search for the segment containing `s`.
+        // binary search for the segment that contains s - cumulative is
+        // sorted since distance only grows, so this works fine
         let mut low = 0;
         let mut high = self.cumulative.len() - 1;
         while low + 1 < high {
@@ -67,8 +70,8 @@ impl Path {
         (position, tangent.y.atan2(tangent.x))
     }
 
-    /// Points of the path that lie inside the intersection box, used to
-    /// compute the conflict matrix.
+    // just the points that fall inside the box - all conflict_matrix
+    // actually needs
     fn points_inside_box(&self) -> Vec<Vec2> {
         self.points
             .iter()
@@ -82,8 +85,9 @@ fn inside_box(p: Vec2) -> bool {
     p.x >= BOX_MIN && p.x <= BOX_MAX && p.y >= BOX_MIN && p.y <= BOX_MAX
 }
 
-/// Build all 12 paths. The three "from the south" paths are defined by hand
-/// and the other nine are 90-degree rotations of them around the center.
+// builds all 12 lanes. only the 3 south-approach ones are hand written,
+// the rest come from rotating those 90 degrees at a time - saves typing
+// out 4 near-identical sets of coordinates and keeps them consistent
 pub fn build_paths() -> Vec<Path> {
     let mut paths = Vec::with_capacity(PATH_COUNT);
     for (turns, direction) in DIRECTIONS.iter().enumerate() {
@@ -98,8 +102,8 @@ pub fn build_paths() -> Vec<Path> {
     paths
 }
 
-/// Rotate a point 90 degrees around the window center, `times` times.
-/// One application maps the south approach onto the east approach.
+// rotates a point 90deg around the window center, `times` times. one
+// rotation turns "south approach" into "east approach", and so on
 fn rotate_times(mut p: Vec2, times: usize) -> Vec2 {
     for _ in 0..times {
         p = Vec2::new(p.y, 2.0 * CENTER - p.x);
@@ -107,8 +111,8 @@ fn rotate_times(mut p: Vec2, times: usize) -> Vec2 {
     p
 }
 
-/// The south-approach paths (vehicles moving up the screen).
-/// Incoming lane centers: left 520, straight 560, right 600.
+// the south approach (cars driving up the screen). lane centers are
+// 520 for left, 560 straight, 600 right
 fn base_path(route: Route) -> Vec<Vec2> {
     let mut points = Vec::new();
     match route {
@@ -116,7 +120,7 @@ fn base_path(route: Route) -> Vec<Vec2> {
             sample_segment(&mut points, v(560.0, WINDOW + 40.0), v(560.0, -40.0));
         }
         Route::Left => {
-            // Up to the box, quarter turn to the west, then out.
+            // straight up to the box, wide arc to the west, then out
             sample_segment(&mut points, v(520.0, WINDOW + 40.0), v(520.0, BOX_MAX));
             sample_arc(
                 &mut points,
@@ -128,7 +132,7 @@ fn base_path(route: Route) -> Vec<Vec2> {
             sample_segment(&mut points, v(BOX_MIN, 480.0), v(-40.0, 480.0));
         }
         Route::Right => {
-            // Small corner turn to the east.
+            // tight corner clip to the east - barely enters the box at all
             sample_segment(&mut points, v(600.0, WINDOW + 40.0), v(600.0, BOX_MAX));
             sample_arc(
                 &mut points,
@@ -176,6 +180,9 @@ fn finish(points: Vec<Vec2>, direction: Direction, route: Route) -> Path {
         cumulative.push(total);
     }
 
+    // where does this lane first/last touch the box - derived from the
+    // actual points instead of typed in by hand, so it can't drift out
+    // of sync if the geometry above changes
     let entry_s = points
         .iter()
         .position(|p| inside_box(*p))
@@ -198,9 +205,10 @@ fn finish(points: Vec<Vec2>, direction: Direction, route: Route) -> Path {
     }
 }
 
-/// True when two paths could put vehicles on a collision course inside the
-/// intersection. Computed geometrically: any pair of points closer than a
-/// car diagonal is a conflict. Same-approach lanes are parallel and safe.
+// works out, purely from geometry, which lane pairs could actually hit
+// each other inside the box. two lanes conflict if any of their in-box
+// points come within a car diagonal of each other. same-approach lanes
+// are just parallel neighbors and get skipped - never a conflict
 pub fn conflict_matrix(paths: &[Path]) -> Vec<Vec<bool>> {
     const CONFLICT_DIST: f32 = 36.0;
 
@@ -310,7 +318,7 @@ mod tests {
         let left = &paths[find(&paths, Direction::South, Route::Left)];
         let (_, heading_before) = left.at(left.entry_s - 50.0);
         let (_, heading_after) = left.at(left.total - 10.0);
-        // Moving up the screen first (-pi/2), then west (pi).
+        // heading up the screen first (-pi/2), then west (pi) after the turn
         assert!((heading_before + std::f32::consts::FRAC_PI_2).abs() < 0.05);
         assert!(heading_after.abs() > 3.0);
     }
