@@ -2,6 +2,7 @@
 name = "smart-road"
 version = "0.1.0"
 edition = "2021"
+default-run = "smart-road"
 
 [dependencies]
 macroquad = "0.4"
