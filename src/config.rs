@@ -29,8 +29,16 @@ pub const SAFE_GAP: f32 = 15.0;
 pub const REQUEST_DIST: f32 = 200.0;
 // a bit further out than that, it's already dropped to approach speed
 pub const APPROACH_DIST: f32 = 260.0;
-// stop line sits just short of the box, not flush against it
-pub const STOP_MARGIN: f32 = 10.0;
+
+// the painted stop line: how far off the box edge it starts, how thick it
+// is. gen_assets.rs draws it with these same numbers
+pub const STOP_LINE_GAP: f32 = 3.0;
+pub const STOP_LINE_THICK: f32 = 5.0;
+
+// how far before the box a waiting car's center stops. sprites are drawn
+// centered, so skipping the half-length term parks the nose past the paint
+// and inside the junction - which is what it used to do
+pub const STOP_MARGIN: f32 = CAR_LEN / 2.0 + STOP_LINE_GAP + STOP_LINE_THICK;
 
 // two car centers closer than this = logged as a close call
 pub const CLOSE_CALL_DIST: f32 = 32.0;

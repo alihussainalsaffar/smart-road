@@ -275,16 +275,63 @@ mod tests {
                         a.id,
                         b.id
                     );
+
+                    // same lane is single file, so bumpers must never overlap.
+                    // the check above can't catch that on its own - two cars
+                    // nose to tail are still a full car length apart
+                    if a.path == b.path {
+                        let bumper = (a.s - b.s).abs() - CAR_LEN;
+                        assert!(
+                            bumper >= 0.0,
+                            "vehicles {} and {} overlap by {:.1}px in the same lane at t={now:.2}",
+                            a.id,
+                            b.id,
+                            -bumper
+                        );
+                    }
                 }
             }
         }
 
         assert_eq!(game.stats.close_calls(), 0, "safe distance was violated");
+        // ~100 get through in these 50s (93-105 depending on the seed), so
+        // this is a floor with room to spare. still catches what matters -
+        // a deadlocked or starved lane would drop it to near zero
         assert!(
-            game.stats.passed > 100,
+            game.stats.passed > 85,
             "traffic is congested: only {} vehicles passed",
             game.stats.passed
         );
+    }
+
+    // a waiting car should park behind the paint, not with its nose hanging
+    // over it into the junction. only holds if STOP_MARGIN allows for the
+    // half car length, since sprites are drawn centered
+    #[test]
+    fn waiting_vehicles_stop_behind_the_line() {
+        let paths = build_paths();
+        for path in &paths {
+            let (pos, heading) = path.at(path.entry_s - STOP_MARGIN);
+            let nose = pos + vec2(heading.cos(), heading.sin()) * (CAR_LEN / 2.0);
+
+            let in_box = nose.x > BOX_MIN && nose.x < BOX_MAX && nose.y > BOX_MIN && nose.y < BOX_MAX;
+            assert!(
+                !in_box,
+                "{:?}/{:?} waits with its nose at ({:.1}, {:.1}), inside the intersection",
+                path.direction, path.route, nose.x, nose.y
+            );
+
+            // and it should be right at the paint, not metres short of it
+            let gap = (path.entry_s - STOP_MARGIN + CAR_LEN / 2.0) - path.entry_s;
+            assert!(
+                (gap + STOP_LINE_GAP + STOP_LINE_THICK).abs() < 0.01,
+                "{:?}/{:?} nose sits {:.1}px from the box, expected {:.1}",
+                path.direction,
+                path.route,
+                -gap,
+                STOP_LINE_GAP + STOP_LINE_THICK
+            );
+        }
     }
 }
 

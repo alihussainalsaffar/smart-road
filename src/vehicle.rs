@@ -45,12 +45,14 @@ impl Vehicle {
     pub fn step(&mut self, path: &Path, gap_ahead: (f32, f32), dt: f32) {
         let mut target = self.target_velocity(path);
 
-        // don't rear-end the car in front: cap our speed so we can always
-        // brake down to match it within whatever gap is left
+        // don't rear-end the car in front: cap our speed so that braking flat
+        // out we'd be down to its speed by the time the spare gap is used up.
+        // v_f^2 = v_ahead^2 + 2*a*d. adding the two terms instead (the old
+        // way) closes way too fast on a leader that's braking hard
         let (gap, ahead_v) = gap_ahead;
         if gap.is_finite() {
             let usable = (gap - SAFE_GAP).max(0.0);
-            let follow_cap = ahead_v + (2.0 * BRAKE * usable).sqrt() * 0.85;
+            let follow_cap = (ahead_v * ahead_v + 2.0 * BRAKE * usable).sqrt();
             target = target.min(follow_cap);
         }
 

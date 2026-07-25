@@ -11,6 +11,12 @@ const CENTER: f64 = 500.0;
 const BOX_MIN: usize = 380;
 const BOX_MAX: usize = 620;
 
+// stop line paint: offset from the box edge, and thickness. keep these in
+// step with STOP_LINE_GAP / STOP_LINE_THICK in config.rs - the physics
+// parks waiting cars with their nose right on this paint
+const STOP_GAP: usize = 3;
+const STOP_THICK: usize = 5;
+
 fn main() {
     fs::create_dir_all("assets").expect("cannot create assets dir");
     road();
@@ -70,11 +76,15 @@ fn road() {
         }
     }
 
-    // stop lines, one per approach, sitting just outside the box
-    img.rect(502, BOX_MAX + 3, 116, 5, [235, 235, 235, 255]); // south
-    img.rect(382, BOX_MIN - 8, 116, 5, [235, 235, 235, 255]); // north
-    img.rect(BOX_MAX + 3, 382, 5, 116, [235, 235, 235, 255]); // east
-    img.rect(BOX_MIN - 8, 502, 5, 116, [235, 235, 235, 255]); // west
+    // stop lines, one per approach, sitting just outside the box on the
+    // incoming half of each road
+    let near = BOX_MAX + STOP_GAP; // south/east side: paint starts here
+    let far = BOX_MIN - STOP_GAP - STOP_THICK; // north/west side
+    let white = [235, 235, 235, 255];
+    img.rect(502, near, 116, STOP_THICK, white); // south
+    img.rect(382, far, 116, STOP_THICK, white); // north
+    img.rect(near, 382, STOP_THICK, 116, white); // east
+    img.rect(far, 502, STOP_THICK, 116, white); // west
 
     img.save("assets/road.png");
 }
