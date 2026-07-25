@@ -83,8 +83,10 @@ steer through the curve while moving.
 cargo test
 ```
 
-11 tests cover the lane geometry (unique exits, conflict-matrix semantics,
+12 tests cover the lane geometry (unique exits, conflict-matrix semantics,
 turn headings), the reservation manager (serialization of conflicting
-requests, parallel grants, starvation protection) and a 50-second randomized
-traffic stress test that asserts **zero collisions, zero close calls and
-100+ vehicles passed**.
+requests, parallel grants, starvation protection), the stop-line position
+(a waiting vehicle must park behind the paint, never nose-first into the
+junction) and a 50-second randomized traffic stress test that asserts
+**zero collisions, zero close calls, no same-lane overlap and traffic still
+flowing** (~100 vehicles cross in those 50 s).

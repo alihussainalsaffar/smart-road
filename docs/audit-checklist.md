@@ -15,13 +15,14 @@ codebase.
 **Before you start:**
 
 ```bash
-cargo test           # expect: 11 passed; 0 failed
+cargo test           # expect: 12 passed; 0 failed
 cargo run --release  # launches the simulation window
 ```
 
-At the time of writing, `cargo test` reports **11 passed; 0 failed**, including
+At the time of writing, `cargo test` reports **12 passed; 0 failed**, including
 `no_collisions_under_heavy_random_traffic` (50 simulated seconds of dense random
-traffic asserting **0 collisions, 0 close calls, 100+ vehicles passed**).
+traffic asserting **0 collisions, 0 close calls, no same-lane overlap and traffic
+still flowing** — around 100 vehicles cross in those 50 s).
 
 ---
 
@@ -106,7 +107,10 @@ traffic asserting **0 collisions, 0 close calls, 100+ vehicles passed**).
   at the stop line while the other crosses, then go.
 - **Result:** ✅/🖐️ Yes. Without a reservation, `Vehicle::step` caps speed to
   `sqrt(2·BRAKE·distance_to_stop_line)` and holds at 0 at the line — visibly
-  decelerating — until the manager grants its slot.
+  decelerating — until the manager grants its slot. It comes to rest with its
+  nose right on the painted white line, fully clear of the junction (`STOP_MARGIN`
+  is derived from the line's own position, and a test asserts no waiting vehicle's
+  nose ends up inside the intersection).
 
 ### 16. Random (`R`) for at least 1 minute — all pass without collision?
 
@@ -121,7 +125,7 @@ traffic asserting **0 collisions, 0 close calls, 100+ vehicles passed**).
   `vehicles:` counter in the HUD.
 - **Result:** ✅/🖐️ Non-conflicting flows are granted **simultaneously** (opposite
   straights, all right turns, etc.), so queues drain quickly. The stress test
-  asserts **100+ vehicles passed** in 50 s — i.e. it keeps flowing.
+  asserts traffic keeps flowing — around **100 vehicles cross in 50 s**.
 
 ### 18. Two `Up` + two `Right`, let them pass, then `Esc` — all pass without collision?
 
@@ -211,9 +215,12 @@ traffic asserting **0 collisions, 0 close calls, 100+ vehicles passed**).
 
 - **How to test:** Queue cars in one lane and let the leader stop at the line;
   confirm followers stop behind it without overlapping.
-- **Result:** ✅ The following model caps each car's speed to what still lets it
-  brake within the gap; the stress test asserts a hard minimum separation every
-  frame and **0 close calls**.
+- **Result:** ✅ The following model caps each car's speed to
+  `√(v_ahead² + 2·BRAKE·usable)` — the speed from which it can still brake down
+  to the leader's speed before closing the gap. The stress test asserts a hard
+  minimum separation every frame, **0 close calls**, and that two cars in the
+  same lane **never overlap bumpers** (a plain distance check can't catch that,
+  since two cars nose-to-tail are still a full car length apart).
 
 ### G5. Do vehicles have at least 3 different velocities?
 

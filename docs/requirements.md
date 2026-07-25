@@ -114,9 +114,9 @@ The statistics window must display:
   lists `sdl2` as a learning outcome; `macroquad` is an equivalent pure-Rust
   windowing/rendering crate and the audit checklist does not test a specific
   library. See the audit-prep notes if you want to discuss this with the auditor.
-- **Tests:** `cargo test` runs 11 unit/integration tests, including a 50-second
-  randomized stress test asserting **zero collisions, zero close calls and
-  100+ vehicles passed**.
+- **Tests:** `cargo test` runs 12 unit/integration tests, including a 50-second
+  randomized stress test asserting **zero collisions, zero close calls, no
+  same-lane overlap and traffic still flowing** (~100 vehicles cross in 50 s).
 
 ## How to run
 
